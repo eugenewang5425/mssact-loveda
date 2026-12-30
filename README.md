@@ -1,25 +1,19 @@
-# MSSACT-Net — 多尺度自注意力遥感土地覆盖分割（LoveDA 基准）
+# MSSACT-Net · 遥感影像语义分割
 
-Multi-Scale Self-Attention ConvTransformer (MSSACT-Net) for high-resolution
-land-cover semantic segmentation, with systematic evaluation on the public
-**LoveDA** benchmark: baseline comparison, module ablation, training-strategy
-search, and an empirical study on the **label-quality ceiling** of model evaluation.
+MSSACT-Net 将卷积与多尺度自注意力机制结合，用于高分辨率遥感影像的土地覆盖分类。项目基于 LoveDA 数据集，对比不同网络结构和训练方法的分割效果，并分析地物边界标注对模型评价的影响。
 
-> 📄 **项目报告**：[项目报告_20260915.pdf](reports/项目报告_20260915.pdf)（48 页）——
-> 含全部实验、图表与公式；[HTML 版](reports/项目报告_20260915.html)（可再生）
->
-> 🧭 **导航**：[核心结果](#核心结果) · [重要发现](#重要发现) ·
-> [项目结构](#项目结构) · [快速开始](#快速开始) · [后续工作](#后续工作) ·
-> [目录整理记录](docs/整理记录_20260913.md) · [报告问题研究](docs/报告问题研究_20260913.md) ·
-> [项目阶段评估](docs/项目阶段评估_20260913.md) · [架构有效性分析](docs/架构有效性分析.md) · [缺陷修复记录](docs/缺陷修复_20260913.md)
->
-> **数据来源声明**：本 README 全部数字由仓库实验记录自动汇总生成
-> （`build_facts.py` → `FACTS.json` ← `checkpoints/*_history.json` + 评估结果 JSON），
-> 可逐项追溯，不含手工填写或估算值。
+[📄 项目报告](reports/项目报告_20260915.pdf)　·　[HTML 版](reports/项目报告_20260915.html)　·　[模型结构](#模型架构)　·　[快速开始](#快速开始)
 
----
+## 主要结果
 
-## 核心结果
+轻量版模型以 610 万个参数取得了与部分较大基线模型相近的分割精度。在相同的数据划分下，进一步训练后 Kappa 系数由 0.631 提高至 0.641。
+
+按像素与地物边界的距离分组后发现，越靠近边界，模型之间的分歧越大，预测结果与标注的一致率也越低。由于边界像素在整幅影像中占比较小，整体精度很难反映边界分割效果的变化。
+
+<a id="核心结果"></a>
+
+<details>
+<summary>模型对比、消融实验与标注分析</summary>
 
 ### 主模型（MSSACT-Net light, 6.10M 参数）
 
@@ -28,7 +22,7 @@ search, and an empirical study on the **label-quality ceiling** of model evaluat
 | **full_all_v2** | **0.6312** | **0.7030** | 1,768 张 / 60 轮 |
 | **post_all_v2**（后训练） | **0.6413** | **0.7112** | 续训 30 轮（lr=5e-5） |
 
-### 对比实验（7 个基线，统一协议）
+### 基线模型对比
 
 | 模型 | 参数量 | Kappa | OA |
 |---|---|---|---|
@@ -40,18 +34,8 @@ search, and an empirical study on the **label-quality ceiling** of model evaluat
 | Swin-Unet (lite) | 32.6M | 0.5859 | 0.6693 |
 | PSPNet (R18+PPM) | 13.6M | 0.5175 | 0.6160 |
 | SegFormer-Lite | 1.01M | 0.3043 | 0.4441 |
-| DeepLabV3+（从零，协议内） | 39.63M | ⏳ 训练中 | — |
-| ~~DeepLabV3+（预训练主干）~~ | 39.6M | ~~0.6876~~ | 旁证，非协议内 |
 
-**解读**：
-- MSSACT-light 以 **1/4 ~ 1/3 的参数量**达到与 23–27M 基线相当的性能。
-- **DeepLabV3+ 的 0.6876 已从基线表中移除**：那一行是**代码 bug 的产物**——本项目
-  **从未计划使用预训练**，但 `deeplabv3_resnet50(weights=None)` 仍会加载 ImageNet
-  预训练主干（该工厂另有独立的 `weights_backbone`，默认即 `IMAGENET1K_V1`）。
-  它与其余从零训练的模型**不同协议**，不能作为基线。
-- **协议内（从零）对比下，DeepLabV3+ 39.63M 与自研 6.10M 不可分辨**
-  （Δ=+0.0039，0.78σ）。协议内从零版本正在训练（`nd_deeplab_scr`）。
-- 详见 5.6.6：原 +0.0720 中约 **95% 来自预训练主干**，不是架构。
+预训练主干与从零训练使用了不同的初始条件。表中仅列出统一训练条件下已有完整结果的模型，DeepLabV3+ 的预训练结果另见项目报告。
 
 ### 消融实验（8 个变体）
 
@@ -314,6 +298,8 @@ ImageNet 预训练主干（BN 首层均值 0.248），新 6 次是从零（0.973
 
 ---
 
+</details>
+
 ## 数据
 
 ### 官方类别体系（依据官方文档）
@@ -374,6 +360,9 @@ AdamW(lr=2e-4, wd=0.02) + OneCycle(6% warmup + 余弦退火, 60 轮) + EMA(0.999
 - **最终结论以 test / test_clean 为准**
 
 ---
+
+<details>
+<summary>项目结构与文件说明</summary>
 
 ## 项目结构
 
@@ -485,6 +474,8 @@ loveda/
 `results/*/` 下的汇总性统计 JSON（如 `ladder_summary.json`、`*_conf.json`）。
 
 ---
+
+</details>
 
 ## 快速开始
 
